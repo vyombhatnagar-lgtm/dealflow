@@ -78,5 +78,5 @@ export interface Interpretation {
   needs_clarification: boolean;
   confidence: number;
   reasoning_summary: string;
-  source: "claude" | "heuristic-test-mode" | "fallback";
+  source: "claude" | "openrouter" | "heuristic-test-mode" | "fallback";
 }
