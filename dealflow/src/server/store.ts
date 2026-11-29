@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { get, put } from "@vercel/blob";
 import { Db, DEFAULT_SETTINGS, newDb } from "@/core/db";
 import { Deps } from "@/core/engine";
 import { defaultInterpreter } from "@/core/interpret";
@@ -8,21 +9,23 @@ import { mailerFor } from "@/core/mailer";
 
 /**
  * Persistence: whole-state JSON document.
- *  - SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY set -> table `dealflow_state` (see supabase/schema.sql), shared across serverless instances.
+ *  - BLOB_READ_WRITE_TOKEN set (Vercel Blob store connected to the project) -> durable, shared across serverless instances.
  *  - otherwise a local file (.data/db.json, or /tmp on Vercel: EPHEMERAL, not shared between instances).
+ * Blob access mode must match the store: DEALFLOW_BLOB_ACCESS=private (default) or public.
  */
 const FILE = process.env.DEALFLOW_DATA_PATH || (process.env.VERCEL ? path.join(os.tmpdir(), "dealflow-db.json") : path.join(process.cwd(), ".data", "db.json"));
-const SB_URL = process.env.SUPABASE_URL;
-const SB_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
-export const persistenceKind = () => (SB_URL && SB_KEY ? "supabase" : "file");
+const BLOB_PATH = "dealflow/state.json";
+const BLOB_ACCESS = (process.env.DEALFLOW_BLOB_ACCESS === "public" ? "public" : "private") as "public" | "private";
+const useBlob = () => !!process.env.BLOB_READ_WRITE_TOKEN;
+export const persistenceKind = () => (useBlob() ? "vercel-blob" : "file");
 
 async function load(): Promise<Db> {
   try {
-    if (SB_URL && SB_KEY) {
-      const r = await fetch(`${SB_URL}/rest/v1/dealflow_state?id=eq.1&select=data`, { headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` }, cache: "no-store" });
-      if (!r.ok) throw new Error(`Supabase load failed: HTTP ${r.status}`);
-      const rows = (await r.json()) as { data: Db }[];
-      return rows[0]?.data ? { ...newDb(), ...rows[0].data } : newDb();
+    if (useBlob()) {
+      const r = await get(BLOB_PATH, { access: BLOB_ACCESS, useCache: false });
+      if (!r || r.statusCode !== 200) return newDb(); // first run: nothing stored yet
+      const text = await new Response(r.stream).text();
+      return { ...newDb(), ...JSON.parse(text) };
     }
     return { ...newDb(), ...JSON.parse(await fs.readFile(FILE, "utf8")) };
   } catch (e) {
@@ -32,13 +35,14 @@ async function load(): Promise<Db> {
 }
 
 async function save(db: Db) {
-  if (SB_URL && SB_KEY) {
-    const r = await fetch(`${SB_URL}/rest/v1/dealflow_state?on_conflict=id`, {
-      method: "POST",
-      headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}`, "Content-Type": "application/json", Prefer: "resolution=merge-duplicates" },
-      body: JSON.stringify({ id: 1, data: db, updated_at: new Date().toISOString() }),
+  if (useBlob()) {
+    await put(BLOB_PATH, JSON.stringify(db), {
+      access: BLOB_ACCESS,
+      contentType: "application/json",
+      addRandomSuffix: false,
+      allowOverwrite: true,
+      cacheControlMaxAge: 60,
     });
-    if (!r.ok) throw new Error(`Supabase save failed: HTTP ${r.status}`);
     return;
   }
   await fs.mkdir(path.dirname(FILE), { recursive: true });
