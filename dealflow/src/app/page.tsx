@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import FillSample from "./FillSample";
 import { AlertTriangle, BarChart3, FileSpreadsheet, Inbox, LayoutGrid, MessagesSquare, Settings as Cog, Users } from "lucide-react";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -127,11 +128,11 @@ function Title({ kicker, title, sub }: { kicker: string; title: string; sub?: st
   );
 }
 
-function Overview({ data, setView, setSelCampaign }: Any) {
+function Overview({ data, setView, setSelCampaign, refresh, say }: Any) {
   const o = data.overview;
   return (
     <>
-      <Title kicker="Studio Overview" title="Every invitation, accounted for." sub="Live numbers from your workspace. Nothing here is sample data." />
+      <Title kicker="Studio Overview" title="Every invitation, accounted for." sub="Live numbers from your workspace." /><FillSample data={data} refresh={refresh} say={say} />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Tile label="Campaigns" value={o.campaigns} hint={`${o.activeCampaigns} awaiting final summary`} />
         <Tile label="Invitations" value={o.invitations} />
