@@ -4,7 +4,7 @@ import path from "node:path";
 import { get, put } from "@vercel/blob";
 import { Db, DEFAULT_SETTINGS, newDb } from "@/core/db";
 import { Deps } from "@/core/engine";
-import { defaultInterpreter } from "@/core/interpret";
+import { selectInterpreter } from "@/core/openrouter";
 import { mailerFor } from "@/core/mailer";
 
 /**
@@ -57,7 +57,7 @@ export function withDb<T>(fn: (db: Db, deps: Deps) => Promise<T> | T, opts: { wr
     const db = await load();
     db.settings = { ...DEFAULT_SETTINGS, ...db.settings };
     if (process.env.DEALFLOW_MODE === "live" && db.settings.mode !== "live") db.settings.mode = "live";
-    const deps: Deps = { mailer: mailerFor(db.settings.mode), interpret: defaultInterpreter() };
+    const deps: Deps = { mailer: mailerFor(db.settings.mode), interpret: selectInterpreter() };
     const out = await fn(db, deps);
     if (opts.write !== false) await save(db);
     return out;
