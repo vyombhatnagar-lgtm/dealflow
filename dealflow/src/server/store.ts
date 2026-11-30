@@ -6,6 +6,7 @@ import { Db, DEFAULT_SETTINGS, newDb } from "@/core/db";
 import { Deps } from "@/core/engine";
 import { selectInterpreter } from "@/core/openrouter";
 import { mailerFor } from "@/core/mailer";
+import { neonTransaction, useNeon } from "./neon";
 
 /**
  * Persistence: whole-state JSON document.
@@ -17,7 +18,7 @@ const FILE = process.env.DEALFLOW_DATA_PATH || (process.env.VERCEL ? path.join(o
 const BLOB_PATH = "dealflow/state.json";
 const BLOB_ACCESS = (process.env.DEALFLOW_BLOB_ACCESS === "public" ? "public" : "private") as "public" | "private";
 const useBlob = () => !!process.env.BLOB_READ_WRITE_TOKEN;
-export const persistenceKind = () => (useBlob() ? "vercel-blob" : "file");
+export const persistenceKind = () => (useNeon() ? "neon-postgres" : useBlob() ? "vercel-blob" : "file");
 
 async function load(): Promise<Db> {
   try {
@@ -51,13 +52,29 @@ async function save(db: Db) {
 
 let queue: Promise<unknown> = Promise.resolve();
 
-/** Serialises all mutations in this process (load -> mutate -> save). */
+const counts = (d: Db) => ({ campaigns: d.campaigns.length, invitations: d.invitations.length, emails: d.emails.length });
+
+/** Serialises all mutations: Neon row lock when DATABASE_URL is set (safe across instances), otherwise an in-process queue. */
 export function withDb<T>(fn: (db: Db, deps: Deps) => Promise<T> | T, opts: { write?: boolean } = { write: true }): Promise<T> {
-  const run = queue.then(async () => {
-    const db = await load();
+  const prepare = (raw: Db) => {
+    const db: Db = { ...newDb(), ...raw };
     db.settings = { ...DEFAULT_SETTINGS, ...db.settings };
     if (process.env.DEALFLOW_MODE === "live" && db.settings.mode !== "live") db.settings.mode = "live";
-    const deps: Deps = { mailer: mailerFor(db.settings.mode), interpret: selectInterpreter() };
+    return { db, deps: { mailer: mailerFor(db.settings.mode), interpret: selectInterpreter() } as Deps };
+  };
+  const run = queue.then(async () => {
+    if (useNeon()) {
+      return neonTransaction<Db, T>(
+        () => load(), // first run: carry over whatever the Blob/file store held
+        async (raw) => {
+          const { db, deps } = prepare(raw);
+          const result = await fn(db, deps);
+          return { result, next: opts.write !== false ? db : null };
+        },
+        counts,
+      );
+    }
+    const { db, deps } = prepare(await load());
     const out = await fn(db, deps);
     if (opts.write !== false) await save(db);
     return out;
