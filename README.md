@@ -1,13 +1,16 @@
 # DEALFLOW: The Creator Relations Studio
 
-Glowleaf creator-outreach automation (MESA Term 2 mid-term). The full application lives in the dealflow/ folder of this repository.
+Glowleaf creator-outreach automation (MESA Term 2 mid-term). A brand manager uploads one Excel workbook; DEALFLOW validates it, emails every creator, interprets replies, negotiates fees inside hard limits, escalates what needs a human, and sends one summary.
 
-Application, setup and run instructions: dealflow/README.md
+- Live app: https://dealflow-one-pi.vercel.app
+- Proof Run (every rule in the brief, one click): open the "Proof Run" tab in the app, or https://dealflow-one-pi.vercel.app/api/proof
+- Health and wiring status: https://dealflow-one-pi.vercel.app/api/health
+- Application, setup and run instructions: dealflow/README.md
+- Assumptions, conflicts and unverified items: dealflow/docs/ASSUMPTIONS_AND_RISKS.md
+- API reference: dealflow/docs/API.md
+- Environment variables (Neon, OpenRouter, Resend): dealflow/docs/ENVIRONMENT.md
+- Demo script: dealflow/docs/DEMO_SCRIPT.md
 
-Assumptions, conflicts and unverified items: dealflow/docs/ASSUMPTIONS_AND_RISKS.md
+Tests live in dealflow/tests. Run them with: cd dealflow, npm install, npm test.
 
-API reference: dealflow/docs/API.md
-
-Tests: 42 automated tests in dealflow/tests. Run them with: cd dealflow, npm install, npm test.
-
-Vercel note: set the project Root Directory to dealflow.
+Vercel note: the project Root Directory is dealflow.
