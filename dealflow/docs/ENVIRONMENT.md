@@ -27,3 +27,7 @@ If every key and model fails, the result is `UNCLEAR` with confidence 0, which c
 2. To email arbitrary creators, verify a sending domain in Resend and set the sender address in the app (Settings). Without a verified domain Resend only delivers to the account owner's address.
 3. Set `DEALFLOW_MODE=live` only when you are ready to send real emails. Status: Resend path is implemented but not yet exercised against the live API.
 4. Inbound replies: point your inbound email webhook at `/api/emails/webhook` with JSON `{from, subject, text, messageId}` (use `WEBHOOK_SECRET`). Mapping Resend's native inbound payload is not built yet.
+
+## Storage (Neon Postgres)
+
+When `DATABASE_URL` (or `POSTGRES_URL`) is set, DEALFLOW stores its state in Neon Postgres (`dealflow_state` plus an append-only `dealflow_audit` table, created automatically on first request). Every change runs in a transaction holding a row lock, so concurrent serverless instances cannot overwrite each other. The first run copies over anything the previous Blob/file store held. Without `DATABASE_URL` it falls back to Vercel Blob (`BLOB_READ_WRITE_TOKEN`), then to a local file. `GET /api/health` reports `persistence` and a `database` status.
