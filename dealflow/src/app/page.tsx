@@ -2,11 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import FillSample from "./FillSample";
+import ProofRun from "./ProofRun";
 import { AlertTriangle, BarChart3, FileSpreadsheet, Inbox, LayoutGrid, MessagesSquare, Settings as Cog, Users } from "lucide-react";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Any = any;
-type View = "overview" | "campaigns" | "room" | "escalations" | "creators" | "intelligence" | "settings";
+type View = "overview" | "campaigns" | "room" | "escalations" | "creators" | "intelligence" | "proof" | "settings";
 
 const NAV: { id: View; label: string; icon: React.ReactNode }[] = [
   { id: "overview", label: "Studio Overview", icon: <LayoutGrid size={16} /> },
@@ -15,6 +16,7 @@ const NAV: { id: View; label: string; icon: React.ReactNode }[] = [
   { id: "escalations", label: "Needs Your Eye", icon: <AlertTriangle size={16} /> },
   { id: "creators", label: "Creator Studio", icon: <Users size={16} /> },
   { id: "intelligence", label: "Intelligence", icon: <BarChart3 size={16} /> },
+  { id: "proof", label: "Proof Run", icon: <BarChart3 size={16} /> },
   { id: "settings", label: "Settings", icon: <Cog size={16} /> },
 ];
 
@@ -111,6 +113,7 @@ export default function Page() {
         {data && view === "escalations" && <Escalations {...ctx} />}
         {data && view === "creators" && <Creators {...ctx} />}
         {data && view === "intelligence" && <Intelligence {...ctx} />}
+        {data && view === "proof" && <ProofRun />}
         {data && view === "settings" && <SettingsView {...ctx} />}
       </main>
       {toast && <div className="hair mono fixed bottom-5 right-5 bg-lime px-4 py-2 text-sm">{toast}</div>}
