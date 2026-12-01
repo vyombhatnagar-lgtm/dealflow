@@ -11,6 +11,7 @@ export async function GET() {
     persistence: persistenceKind(),
     database: useNeon() ? await neonPing() : null,
     ai: aiStatus(),
+    mail: process.env.APPS_SCRIPT_URL ? "gmail-via-apps-script" : process.env.RESEND_API_KEY ? "resend" : "none",
     emailMode: process.env.DEALFLOW_MODE === "live" ? "live" : "test",
   });
 }
