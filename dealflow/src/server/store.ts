@@ -60,6 +60,7 @@ export function withDb<T>(fn: (db: Db, deps: Deps) => Promise<T> | T, opts: { wr
     const db: Db = { ...newDb(), ...raw };
     db.settings = { ...DEFAULT_SETTINGS, ...db.settings };
     if (process.env.DEALFLOW_MODE === "live" && db.settings.mode !== "live") db.settings.mode = "live";
+    if (db.settings.mode === "live" && process.env.SENDER_EMAIL) db.settings.senderEmail = process.env.SENDER_EMAIL;
     return { db, deps: { mailer: mailerFor(db.settings.mode), interpret: selectInterpreter() } as Deps };
   };
   const run = queue.then(async () => {
