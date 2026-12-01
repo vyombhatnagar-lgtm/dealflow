@@ -16,7 +16,10 @@ function doPost(e) {
 
 // creator -> DEALFLOW, plus timers (reminders / no-response)
 function everyMinute() {
+  const me = Session.getEffectiveUser().getEmail();
   GmailApp.search("is:unread in:inbox").slice(0, 20).forEach(function (t) {
+    // only threads DEALFLOW started (we sent a message in them): never read or forward unrelated mail
+    if (!t.getMessages().some(function (m) { return m.getFrom().indexOf(me) >= 0; })) return;
     t.getMessages().filter(function (m) { return m.isUnread(); }).forEach(function (m) {
       const from = (m.getFrom().match(/<(.+)>/) || [null, m.getFrom()])[1];
       const r = UrlFetchApp.fetch(APP + "/api/emails/webhook", { method: "post", contentType: "application/json", headers: { "x-webhook-secret": TOKEN }, muteHttpExceptions: true,
