@@ -1,4 +1,5 @@
 import { gmailConfigured, gmailMailer } from "./gmail";
+import { smtpConfigured, smtpMailer } from "./smtp";
 export interface OutMessage {
   from: string;
   to: string;
@@ -13,5 +14,6 @@ export const simulatedMailer: Mailer = async () => ({ ok: true, simulated: true,
 export function mailerFor(mode: "test" | "live"): Mailer {
   if (mode !== "live") return simulatedMailer;
   if (gmailConfigured()) return gmailMailer;
-  return async () => ({ ok: false, error: "Live mode enabled but GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET / GOOGLE_REFRESH_TOKEN is not set" });
+  if (smtpConfigured()) return smtpMailer;
+  return async () => ({ ok: false, error: "Live mode enabled but GMAIL_USER + GMAIL_APP_PASSWORD (or GOOGLE_* OAuth variables) are not set" });
 }
