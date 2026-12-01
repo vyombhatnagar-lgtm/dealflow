@@ -31,3 +31,16 @@ If every key and model fails, the result is `UNCLEAR` with confidence 0, which c
 ## Storage (Neon Postgres)
 
 When `DATABASE_URL` (or `POSTGRES_URL`) is set, DEALFLOW stores its state in Neon Postgres (`dealflow_state` plus an append-only `dealflow_audit` table, created automatically on first request). Every change runs in a transaction holding a row lock, so concurrent serverless instances cannot overwrite each other. The first run copies over anything the previous Blob/file store held. Without `DATABASE_URL` it falls back to Vercel Blob (`BLOB_READ_WRITE_TOKEN`), then to a local file. `GET /api/health` reports `persistence` and a `database` status.
+
+## Live email (your own Gmail via Google Apps Script, no app password)
+
+Paste `docs/apps-script.gs` into script.google.com (signed in to the sender Gmail) and deploy it as a web app.
+
+| Variable | Value |
+|---|---|
+| `DEALFLOW_MODE` | `live` |
+| `APPS_SCRIPT_URL` | the web-app URL from the deployment |
+| `CRON_SECRET` | any long random string, identical to `TOKEN` in the script |
+| `SENDER_EMAIL` | the Gmail address (shown as the sender identity) |
+
+Outgoing mail goes through the script. Each minute the script forwards new replies to `/api/emails/webhook` and calls `/api/workflows/tick`. Recipients and fees always come from the uploaded workbook. Gmail limits a personal account to about 100 recipients per day.
