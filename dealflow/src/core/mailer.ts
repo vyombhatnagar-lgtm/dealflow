@@ -25,11 +25,24 @@ export const resendMailer = (apiKey: string): Mailer => async (m) => {
   }
 };
 
+/** Live mode via a Google Apps Script web app running in the sender's own Gmail (no app password; see docs/apps-script.gs). */
+export const appsScriptMailer = (url: string, token: string): Mailer => async (m) => {
+  try {
+    const r = await fetch(url, { method: "POST", redirect: "follow", body: JSON.stringify({ token, to: m.to, subject: m.subject, body: m.body }) });
+    const j = (await r.json().catch(() => ({}))) as { ok?: boolean; id?: string; error?: string };
+    return j.ok ? { ok: true, providerMessageId: j.id } : { ok: false, error: j.error || `HTTP ${r.status}` };
+  } catch (e) {
+    return { ok: false, error: (e as Error).message };
+  }
+};
+
 /** Live mode requires an explicit setting AND a key; otherwise it never silently falls back to sending. */
 export function mailerFor(mode: "test" | "live"): Mailer {
   if (mode === "live") {
+    const { APPS_SCRIPT_URL: u, CRON_SECRET: t } = process.env;
+    if (u && t) return appsScriptMailer(u, t);
     const key = process.env.RESEND_API_KEY;
-    if (!key) return async () => ({ ok: false, error: "Live mode enabled but RESEND_API_KEY is not set" });
+    if (!key) return async () => ({ ok: false, error: "Live mode enabled but APPS_SCRIPT_URL+CRON_SECRET (or RESEND_API_KEY) is not set" });
     return resendMailer(key);
   }
   return simulatedMailer;
