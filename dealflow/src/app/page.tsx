@@ -73,6 +73,12 @@ export default function Page() {
     const t = setInterval(refresh, 5000);
     return () => clearInterval(t);
   }, [refresh]);
+  const live = data?.overview?.mode === "live";
+  useEffect(() => { // live mode: read replies + run timers while the dashboard is open (the Apps Script covers it when closed)
+    if (!live) return;
+    const t = setInterval(() => fetch("/api/workflows/tick", { method: "POST", body: "{}" }).then(refresh).catch(() => {}), 30000);
+    return () => clearInterval(t);
+  }, [live, refresh]);
   const say = (m: string) => { setToast(m); setTimeout(() => setToast(null), 3500); };
 
   const openInvite = (id: string) => { setSelInvite(id); setView("room"); };
