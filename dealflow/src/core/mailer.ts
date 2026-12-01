@@ -1,3 +1,4 @@
+import { gmailConfigured, gmailMailer } from "./gmail";
 export interface OutMessage {
   from: string;
   to: string;
@@ -39,10 +40,11 @@ export const appsScriptMailer = (url: string, token: string): Mailer => async (m
 /** Live mode requires an explicit setting AND a key; otherwise it never silently falls back to sending. */
 export function mailerFor(mode: "test" | "live"): Mailer {
   if (mode === "live") {
+    if (gmailConfigured()) return gmailMailer;
     const { APPS_SCRIPT_URL: u, CRON_SECRET: t } = process.env;
     if (u && t) return appsScriptMailer(u, t);
     const key = process.env.RESEND_API_KEY;
-    if (!key) return async () => ({ ok: false, error: "Live mode enabled but APPS_SCRIPT_URL+CRON_SECRET (or RESEND_API_KEY) is not set" });
+    if (!key) return async () => ({ ok: false, error: "Live mode enabled but GOOGLE_CLIENT_ID/SECRET/REFRESH_TOKEN (or APPS_SCRIPT_URL, or RESEND_API_KEY) is not set" });
     return resendMailer(key);
   }
   return simulatedMailer;
