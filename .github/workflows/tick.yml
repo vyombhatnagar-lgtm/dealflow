@@ -1,6 +1,6 @@
 name: tick
 # Reads creator replies and runs reminder / no-response timers even when no dashboard tab is open.
-# Vercel Hobby cron is daily only, so GitHub's 5-minute schedule drives the poll.
+# Vercel Hobby cron is daily only, so the GitHub 5-minute schedule drives the poll.
 on:
   schedule:
     - cron: "*/5 * * * *"
@@ -9,4 +9,6 @@ jobs:
   tick:
     runs-on: ubuntu-latest
     steps:
-      - run: curl -fsS --max-time 60 -X POST -H "content-type: application/json" -d '{}' https://dealflow-one-pi.vercel.app/api/workflows/tick
+      - name: Poll DEALFLOW
+        run: |
+          curl -fsS --max-time 60 -X POST -H "content-type: application/json" -d "{}" https://dealflow-one-pi.vercel.app/api/workflows/tick
