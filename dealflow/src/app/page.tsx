@@ -303,8 +303,17 @@ function Room({ data, refresh, say, selInvite, setSelInvite }: Any) {
     CLARIFICATION_SENT: "One clarification sent. A second unclear reply closes the invitation as DECLINED.",
     REMINDER_SENT: "Reminder sent. No further contact; NO_RESPONSE if nothing arrives.",
     CONFIRMED: "Done. Deal confirmed.", DECLINED: "Closed. Creator will not be contacted again.", NO_RESPONSE: "Closed. Creator will not be contacted again.",
-    ESCALATED: "Needs your decision. The system has neither accepted nor declined the request.", READY: "Outbound email pending.",
+    ESCALATED: inv.humanThread ? "You are talking to the creator. Their replies come back here and to your inbox. Reply again, or confirm the deal when they accept." : "Needs your decision. Reply to the creator below, or confirm / decline the deal.", READY: "Outbound email pending.",
   };
+  const [mText, setMText] = useState("");
+  const [mFee, setMFee] = useState("");
+  async function manager(body: Record<string, unknown>, ok: string) {
+    const r = await fetch(`/api/invitations/${inv.inviteId}/manager`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({}));
+    say(r.ok ? ok : j.error ?? "Failed");
+    if (r.ok) { setMText(""); setMFee(""); }
+    refresh();
+  }
   async function simulate(t: string) {
     if (!creator || !t.trim()) return;
     const r = await fetch("/api/emails/simulate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ from: creator.email, subject: `Re: [${inv.inviteId}] Collaboration invitation`, text: t }) });
@@ -350,6 +359,18 @@ function Room({ data, refresh, say, selInvite, setSelInvite }: Any) {
             ) : <p className="mt-2 text-sm opacity-60">No creator reply yet.</p>}
             {esc && <p className="hair mt-3 bg-coral/30 p-2 text-xs">Escalated: {esc.reason}</p>}
           </div>
+          {inv.status === "ESCALATED" && (
+            <div className="hair bg-coral/20 p-4">
+              <div className="mono text-[11px] uppercase">You take over · reply to {creator?.name}</div>
+              <textarea value={mText} onChange={(e) => setMText(e.target.value)} rows={4} placeholder="Type your message to the creator…" className="hair-soft mt-2 w-full bg-white p-2 text-sm" />
+              <button onClick={() => manager({ action: "reply", text: mText }, "Reply sent to the creator.")} disabled={!mText.trim()} className="mono mt-2 bg-ink px-3 py-2 text-xs text-ivory disabled:opacity-40">Send reply</button>
+              <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-ink/20 pt-3">
+                <input value={mFee} onChange={(e) => setMFee(e.target.value.replace(/[^0-9]/g, ""))} placeholder="Agreed fee (INR)" className="hair-soft w-40 bg-white px-2 py-1 text-sm" />
+                <button onClick={() => manager({ action: "confirm", fee: Number(mFee) }, "Deal confirmed.")} disabled={!mFee} className="mono bg-cobalt px-3 py-2 text-xs text-ivory disabled:opacity-40">Deal agreed: confirm</button>
+                <button onClick={() => manager({ action: "decline" }, "Closed as declined.")} className="mono hair-soft px-3 py-2 text-xs">Close as declined</button>
+              </div>
+            </div>
+          )}
           {data.settings.mode === "test" && (
             <div className="hair bg-lime/40 p-4">
               <div className="mono text-[11px] uppercase">Test mode · simulate creator reply</div>
