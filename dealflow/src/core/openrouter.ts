@@ -55,7 +55,9 @@ export function makeOpenRouterInterpreter(keys: string[], models: string[], fetc
         }
       }
     }
-    return { ...FALLBACK, reasoning_summary: `AI unavailable, treated as unclear. ${errs.join(" | ")}`.slice(0, 500) };  };
+    // AI down: fall back to the deterministic keyword reader instead of calling every reply "unclear". The fee rules and canConfirm still gate every outcome.
+    const h = await heuristicInterpret(input);
+    return { ...h, source: "fallback" as const, reasoning_summary: `AI unavailable, keyword reader used (${h.intent}). ${errs.join(" | ")}`.slice(0, 500) };  };
 }
 
 /** OpenRouter (key-rotating) > direct Anthropic > labelled keyword heuristic (test mode only). */
