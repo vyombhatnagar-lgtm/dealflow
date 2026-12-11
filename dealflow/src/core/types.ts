@@ -60,6 +60,8 @@ export interface Invitation extends InvitationRow {
   reminderCount: number;
   clarificationCount: number;
   lastContactedAt: string | null;
+  /** Set once the manager takes over an ESCALATED deal: creator replies are forwarded to them instead of being auto-handled. */
+  humanThread?: boolean;
   note: string | null;
   createdAt: string;
   updatedAt: string;
