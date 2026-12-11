@@ -162,7 +162,7 @@ async function sendInitialOutreach(db: Db, deps: Deps, campaignId: string) {
       setStatus(db, inv, "DECLINED", "Creator is on the suppression list; not contacted");
       continue;
     }
-    const failures = db.emails.filter((e) => e.inviteId === inv.inviteId && e.kind === "initial" && e.deliveryStatus === "FAILED").length;
+    const failures = db.emails.filter((e) => e.campaignId === inv.campaignId && e.inviteId === inv.inviteId && e.kind === "initial" && e.deliveryStatus === "FAILED").length;
     if (failures >= MAX_INITIAL_SEND_ATTEMPTS) {
       await escalate(db, deps, inv, {
         reason: `Initial email could not be delivered after ${failures} attempts.`,
@@ -192,21 +192,18 @@ async function sendInitialOutreach(db: Db, deps: Deps, campaignId: string) {
 
 // ---------------------------------------------------------------- inbound replies
 
+const norm = (e: string) => e.trim().toLowerCase().replace(/\+[^@]*@/, "@"); // gmail +tags reach the same inbox but reply From drops the tag
+
 export function matchInvitation(db: Db, from: string, subject: string): Invitation | null {
   const m = /\[(INV-[^\]\s]+)\]/i.exec(subject || "");
-  const f = from.trim().toLowerCase();
+  const f = norm(from);
+  const ofSender = (i: Invitation) => norm(db.creators.find((c) => c.creatorId === i.creatorId)?.email ?? "") === f;
   if (m) {
-    const inv = db.invitations.find((i) => i.inviteId.toLowerCase() === m[1].toLowerCase());
-    if (inv) {
-      const cr = db.creators.find((c) => c.creatorId === inv.creatorId);
-      if (cr && cr.email.toLowerCase() === f) return inv;
-      return null; // ID matches but sender is not the invited creator
-    }
+    // invite ids repeat across campaigns: prefer the live one sent to this sender, newest first
+    const same = db.invitations.filter((i) => i.inviteId.toLowerCase() === m[1].toLowerCase());
+    if (same.length) return [...same].reverse().find((i) => ofSender(i) && !isTerminal(i.status)) ?? [...same].reverse().find(ofSender) ?? null; // null: ID matches but sender is not the invited creator
   }
-  const mine = db.invitations.filter((i) => {
-    const cr = db.creators.find((c) => c.creatorId === i.creatorId);
-    return cr?.email.toLowerCase() === f && !isTerminal(i.status);
-  });
+  const mine = db.invitations.filter((i) => ofSender(i) && !isTerminal(i.status));
   return mine.length === 1 ? mine[0] : null;
 }
 
@@ -243,7 +240,7 @@ export async function handleInbound(
 
   const cr = db.creators.find((c) => c.creatorId === inv.creatorId)!;
   const history = db.emails
-    .filter((e) => e.inviteId === inv.inviteId)
+    .filter((e) => e.campaignId === inv.campaignId && e.inviteId === inv.inviteId)
     .map((e) => `${e.direction === "OUT" ? "BRAND" : "CREATOR"}: ${e.body}`)
     .join("\n---\n");
   const raw = await deps.interpret({
@@ -279,7 +276,7 @@ export async function handleInbound(
 }
 
 async function reply(db: Db, deps: Deps, inv: Invitation, to: string, kind: string, subjectTail: string, body: string) {
-  const n = db.emails.filter((e) => e.inviteId === inv.inviteId && e.direction === "OUT").length;
+  const n = db.emails.filter((e) => e.campaignId === inv.campaignId && e.inviteId === inv.inviteId && e.direction === "OUT").length;
   const ok = await send(db, deps, {
     to,
     subject: `[${inv.inviteId}] ${subjectTail}`,
