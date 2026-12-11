@@ -265,6 +265,22 @@ export async function handleInbound(
     return { matched: true, duplicate: false, inviteId: inv.inviteId, status: inv.status };
   }
 
+  if (inv.status === "ESCALATED" && inv.humanThread) {
+    // The manager took over this deal: forward the creator's reply to them; the rules engine stays out of it.
+    event(db, inv, "CREATOR_REPLY_TO_MANAGER", "Forwarded to manager (human-handled thread)", { intent: interp.intent, interp });
+    await send(db, deps, {
+      to: inv.managerEmail,
+      subject: `CREATOR REPLY [${inv.inviteId}]`,
+      body: `${cr.name} <${cr.email}> replied on ${inv.inviteId} (${inv.campaign}):\n\n"${msg.text}"\n\nAI reading: ${interp.intent}${interp.requested_fee != null ? `, fee ${interp.requested_fee}` : ""}${interp.explicit_acceptance ? ", looks like an explicit acceptance" : ""}.\nReply or confirm the deal from the Negotiation Room in the dashboard.`,
+      kind: "manager_notice",
+      key: `${inv.inviteId}:mgrnotice:${messageId}`,
+      inviteId: inv.inviteId,
+      campaignId: inv.campaignId,
+      toCreator: false,
+    });
+    return { matched: true, duplicate: false, inviteId: inv.inviteId, status: inv.status, note: "Forwarded to manager" };
+  }
+
   if (isTerminal(inv.status)) {
     event(db, inv, "LATE_REPLY", `Ignored: invitation already ${inv.status}`, { intent: interp.intent, interp });
     return { matched: true, duplicate: false, inviteId: inv.inviteId, status: inv.status, note: "Invitation already final" };
@@ -453,6 +469,44 @@ async function notifyEscalation(db: Db, deps: Deps, esc: Escalation, inv: Invita
     toCreator: false,
   });
   if (ok) esc.notifiedAt = iso(nowOf(db));
+}
+
+const escalatedInv = (db: Db, inviteId: string) => {
+  const inv = [...db.invitations].reverse().find((i) => i.inviteId === inviteId && i.status === "ESCALATED");
+  if (!inv) throw new Error(`${inviteId} is not an escalated invitation`);
+  return inv;
+};
+
+/** Manager types a message; it goes to the creator and the thread becomes human-handled until the deal is closed. */
+export async function managerReply(db: Db, deps: Deps, inviteId: string, text: string) {
+  const inv = escalatedInv(db, inviteId);
+  const cr = db.creators.find((c) => c.creatorId === inv.creatorId)!;
+  if (isSuppressed(db, cr.email)) throw new Error("Creator opted out of email");
+  const ok = await reply(db, deps, inv, cr.email, "manager_reply", `Re: ${inv.campaign}`, text.trim());
+  if (!ok) throw new Error("Email could not be delivered");
+  inv.humanThread = true;
+  log(db, inviteId, "MANAGER", "MANAGER_REPLY_SENT", text.slice(0, 300));
+  return inv;
+}
+
+/** Manager closes a human-handled deal: CONFIRMED at an agreed fee (emails the creator) or DECLINED. */
+export async function managerClose(db: Db, deps: Deps, inviteId: string, outcome: "CONFIRMED" | "DECLINED", fee?: number) {
+  const inv = escalatedInv(db, inviteId);
+  const cr = db.creators.find((c) => c.creatorId === inv.creatorId)!;
+  if (outcome === "CONFIRMED") {
+    if (!fee || fee <= 0) throw new Error("Enter the agreed fee");
+    inv.agreedFee = fee;
+    event(db, inv, "DEAL_CONFIRMED", `Manager confirmed at ${fee}`, { quotedFee: fee });
+    setStatus(db, inv, "CONFIRMED", `Agreed fee ${fee} (manager)`);
+    await reply(db, deps, inv, cr.email, "confirmation", `Confirmed: ${inv.campaign}`, `Hi ${cr.name},\n\nWonderful, it's confirmed at INR ${fmt(fee)} for ${inv.deliverables}, posting by ${inv.postDeadline}. We'll be in touch with next steps.`);
+  } else {
+    event(db, inv, "CREATOR_DECLINED", "Manager closed the deal as declined");
+    setStatus(db, inv, "DECLINED", "Closed by manager");
+  }
+  inv.humanThread = false;
+  log(db, inviteId, "MANAGER", "DEAL_CLOSED", outcome);
+  await checkCompletion(db, deps, inv.campaignId);
+  return inv;
 }
 
 export function resolveEscalation(db: Db, escalationId: string, decision: string, note: string) {
