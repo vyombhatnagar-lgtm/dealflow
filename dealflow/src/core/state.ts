@@ -10,7 +10,7 @@ const T: Record<InternalStatus, InternalStatus[]> = {
   CONFIRMED: [],
   DECLINED: [],
   NO_RESPONSE: [],
-  ESCALATED: [],
+  ESCALATED: ["CONFIRMED", "DECLINED"], // only via the manager taking over (managerClose)
 };
 
 export function canTransition(from: InternalStatus, to: InternalStatus) {
