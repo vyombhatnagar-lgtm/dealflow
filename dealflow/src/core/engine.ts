@@ -192,10 +192,13 @@ async function sendInitialOutreach(db: Db, deps: Deps, campaignId: string) {
 
 // ---------------------------------------------------------------- inbound replies
 
+/** Invite tag in a subject, e.g. [INV-001], [CRE-7]: any ID the uploaded sheet uses, not only INV-###. */
+export const INVITE_TAG = /\[([A-Za-z][A-Za-z0-9]*-[A-Za-z0-9-]+)\]/;
+const MGR_SUBJECT = /^\s*(?:(?:re|fwd?)\s*:\s*)*(?:ESCALATION|CREATOR REPLY)\s*\[([^\]\s]+)\]/i;
 const norm = (e: string) => e.trim().toLowerCase().replace(/\+[^@]*@/, "@"); // gmail +tags reach the same inbox but reply From drops the tag
 
 export function matchInvitation(db: Db, from: string, subject: string): Invitation | null {
-  const m = /\[(INV-[^\]\s]+)\]/i.exec(subject || "");
+  const m = INVITE_TAG.exec(subject || "");
   const f = norm(from);
   const ofSender = (i: Invitation) => norm(db.creators.find((c) => c.creatorId === i.creatorId)?.email ?? "") === f;
   if (m) {
@@ -214,6 +217,19 @@ export async function handleInbound(
 ): Promise<{ matched: boolean; duplicate: boolean; inviteId?: string; status?: InternalStatus; note?: string }> {
   const messageId = msg.messageId || createHash("sha1").update(`${msg.from}|${msg.subject}|${msg.text}`).digest("hex");
   if (db.emails.some((e) => e.direction === "IN" && e.providerMessageId === messageId)) return { matched: true, duplicate: true };
+
+  // The manager answering an ESCALATION / CREATOR REPLY mail by email: relay it to the creator (same as the dashboard panel).
+  const mm = MGR_SUBJECT.exec(msg.subject || "");
+  const mgrInv = mm && [...db.invitations].reverse().find((i) => i.inviteId.toLowerCase() === mm[1].toLowerCase() && i.status === "ESCALATED" && norm(i.managerEmail) === norm(msg.from));
+  if (mgrInv) {
+    db.emails.push({
+      emailId: nextId(db, "eml"), campaignId: mgrInv.campaignId, inviteId: mgrInv.inviteId, kind: "manager_email", direction: "IN",
+      sender: msg.from, recipient: db.settings.senderEmail, subject: msg.subject, body: msg.text, providerMessageId: messageId,
+      threadId: mgrInv.inviteId, at: iso(nowOf(db)), deliveryStatus: "RECEIVED", idempotencyKey: null,
+    });
+    await managerReply(db, deps, mgrInv.inviteId, msg.text);
+    return { matched: true, duplicate: false, inviteId: mgrInv.inviteId, status: mgrInv.status, note: "Manager email relayed to creator" };
+  }
 
   const inv = matchInvitation(db, msg.from, msg.subject);
   db.emails.push({
